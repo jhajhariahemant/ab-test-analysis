@@ -3,6 +3,8 @@
 A complete readout of one real A/B test, from checks on the data to a decision, in plain
 Python. There is nothing to install.
 
+**Live report:** https://jhajhariahemant.github.io/ab-test-analysis/
+
 ## The question
 
 Cookie Cats is a mobile puzzle game. At some point a player meets a **gate**: they must wait
