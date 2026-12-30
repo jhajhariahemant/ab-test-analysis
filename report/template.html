@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A/B test readout</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f1ea; --card: #ffffff; --ink: #151513; --ink2: #6b6860;
+    --line: rgba(21, 21, 19, .09); --line-strong: rgba(21, 21, 19, .22); --grid: #eeebe3; --axis: #cfcbc0;
+    --lime: #d2f45c; --s1: #5746e0;                       /* --s1 is the one chart colour */
+    --tint-lime: #eef7cd; --tint-lav: #ece9ff; --tint-peach: #ffeadd;
+    --hero: #151513; --hero-ink: #f6f4ee; --hero-ink2: #b4b1a7; --hero-line: transparent;
+    --pill: #151513; --pill-ink: #f6f4ee; --dot: #151513; --dot-ink: #f6f4ee;
+    --shadow: 0 1px 0 rgba(21, 21, 19, .04), 0 14px 30px -24px rgba(21, 21, 19, .40);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d0d0b; --card: #181816; --ink: #f3f1ea; --ink2: #a9a69c;
+    --line: rgba(255, 255, 255, .09); --line-strong: rgba(255, 255, 255, .24); --grid: rgba(255, 255, 255, .07); --axis: rgba(255, 255, 255, .22);
+    --s1: #8b7cf6;
+    --tint-lime: #2b2e1d; --tint-lav: #2a2839; --tint-peach: #32251b;
+    --hero-line: rgba(210, 244, 92, .45);
+    --pill: #d2f45c; --pill-ink: #151513; --dot: #f3f1ea; --dot-ink: #151513;
+    --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--bg);
+         font: 15px/1.5 "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+
+  /* ---------- top bar ---------- */
+  .top { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .top-in { max-width: 1200px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 11px; margin-right: auto; min-width: 0; }
+  .mark { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none; background: #151513; color: #d2f45c;
+          font-weight: 800; font-size: 13px; letter-spacing: -.02em; }
+  :root[data-theme="dark"] .mark { background: #d2f45c; color: #151513; }
+  .brand b { font-size: 16px; font-weight: 700; letter-spacing: -.02em; display: block; line-height: 1.2; }
+  .brand small { color: var(--ink2); font-size: 12px; display: block; line-height: 1.3; }
+  .icon-btn { width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; display: grid; place-items: center; transition: transform .2s; }
+  .icon-btn:hover { transform: rotate(18deg); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2.5px solid var(--s1); outline-offset: 2px; }
+
+  /* ---------- the grid of tiles ---------- */
+  main { max-width: 1200px; margin: 0 auto; padding: 18px 20px 56px; }
+  .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 26px; padding: 22px 24px 18px; min-width: 0; box-shadow: var(--shadow);
+          transition: transform .2s; animation: rise .5s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 50ms); }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+  .c12 { grid-column: span 12; } .c7 { grid-column: span 7; } .c5 { grid-column: span 5; }
+  .k-a { grid-column: span 4; } .k-b { grid-column: span 3; }
+  @media (max-width: 980px) { .hero, .c7, .c5 { grid-column: span 12 !important; grid-row: auto !important; } .k-a, .k-b { grid-column: span 6; } }
+  @media (max-width: 540px) { .k-a, .k-b { grid-column: span 12; } }
+  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  h2 { font-size: 19px; font-weight: 700; margin: 0 0 3px; letter-spacing: -.02em; }
+  .sub { color: var(--ink2); font-size: 13px; margin: 0 0 14px; max-width: 760px; }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; color: var(--ink2); }
+  .pill { flex: none; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--ink2); white-space: nowrap; }
+  .note { color: var(--ink2); font-size: 13px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .note b { color: var(--ink); }
+
+  /* ---------- the decision ---------- */
+  .hero { grid-column: span 8; grid-row: span 2; display: flex; flex-direction: column; padding: 30px 32px 26px; background: var(--hero); color: var(--hero-ink);
+          border-color: var(--hero-line); --s1: #8b7cf6; }
+  .tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase;
+         padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(246, 244, 238, .25); color: var(--hero-ink); }
+  .tag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d2f45c; }
+  .hero h1 { font-size: clamp(30px, 4.4vw, 52px); line-height: 1.08; letter-spacing: -.035em; font-weight: 800; margin: 18px 0 14px; }
+  .hero h1 mark { background: #e9782e; color: #151513; padding: 0 .16em; border-radius: .2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .hero p { color: var(--hero-ink2); margin: 0 0 22px; max-width: 640px; font-size: 15px; }
+  .split { margin-top: auto; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 12px 16px; align-items: center; }
+  .split .name { font-size: 13px; color: var(--hero-ink2); }
+  .split .name b { display: block; color: var(--hero-ink); font-size: 14px; font-weight: 700; }
+  .split .fig { text-align: right; font-size: 12px; color: var(--hero-ink2); }
+  .split .fig b { display: block; color: var(--hero-ink); font-size: 22px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+  .bar1 { height: 28px; min-width: 90px; border-radius: 4px; background: rgba(246, 244, 238, .08); overflow: hidden; }
+  .bar1 i { display: block; height: 100%; border-radius: 4px; background: var(--s1); transform-origin: left; animation: grow .9s cubic-bezier(.2, .7, .2, 1) backwards .25s; }
+  @keyframes grow { from { transform: scaleX(0); } to { transform: none; } }
+  .cap { font-size: 12px; color: var(--hero-ink2); margin-top: 14px; }
+
+  /* ---------- number tiles ---------- */
+  .kpi { display: flex; flex-direction: column; padding: 18px 20px 16px; overflow: hidden; }
+  .kpi:hover { transform: translateY(-3px); }
+  .kpi.t-lime { background: var(--tint-lime); } .kpi.t-lav { background: var(--tint-lav); } .kpi.t-peach { background: var(--tint-peach); }
+  .kpi-top { display: flex; align-items: center; gap: 10px; }
+  .chip { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--dot); color: var(--dot-ink); }
+  .chip svg { width: 16px; height: 16px; }
+  .kpi-value { font-size: 40px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1; margin-top: auto; padding-top: 14px; }
+  .kpi-value small { font-size: .45em; font-weight: 700; letter-spacing: 0; margin-left: .25em; }
+  .k-a .kpi-value { font-size: 48px; }
+  .kpi-note { color: var(--ink2); font-size: 13px; margin-top: 2px; }
+
+  /* ---------- change with its range, one row per measure ---------- */
+  .forest { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 0 18px; align-items: center; margin-top: 6px; }
+  .frow { display: contents; }
+  .fname b, .fval b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+  .fname small, .fval small { color: var(--ink2); font-size: 12px; }
+  .fval { text-align: right; font-variant-numeric: tabular-nums; }
+  .ftrack { position: relative; height: 74px; }
+  .ftrack .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid); }
+  .ftrack .zero { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+  .ftrack .ci { position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--s1); transform-origin: center; animation: grow .9s cubic-bezier(.2, .7, .2, 1) backwards .3s; }
+  .ftrack .ci::before, .ftrack .ci::after { content: ""; position: absolute; top: -6px; width: 2px; height: 16px; border-radius: 1px; background: var(--s1); }
+  .ftrack .ci::before { left: 0; } .ftrack .ci::after { right: 0; }
+  .ftrack .pt { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--s1); box-shadow: 0 0 0 3px var(--card); }
+  .ftrack:hover .pt, .ftrack:focus .pt { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--s1); }
+  .faxis { position: relative; height: 34px; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .faxis span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
+  .faxis span.z { color: var(--ink); font-weight: 700; }
+  @media (max-width: 620px) {            /* narrow screens: name and value on one line, the range below them */
+    .forest { display: block; }
+    .frow { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: end; padding-top: 12px; }
+    .frow .fname { grid-row: 1; grid-column: 1; } .frow .fval { grid-row: 1; grid-column: 2; }
+    .frow .ftrack, .frow .faxis { grid-row: 2; grid-column: 1 / -1; }
+    .frow.axis { padding-top: 0; } .ftrack { height: 46px; } .fgap { display: none; }
+  }
+
+  /* ---------- was the test big enough ---------- */
+  .size-row { padding: 12px 0; border-top: 1px solid var(--line); }
+  .size-row:first-of-type { border-top: 0; padding-top: 2px; }
+  .size-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .size-head b { font-size: 15px; }
+  .verdict { font-size: 12px; font-weight: 700; padding: 3px 11px; border-radius: 999px; white-space: nowrap; }
+  .verdict.yes { color: var(--pill-ink); background: var(--pill); }
+  .verdict.no { color: var(--ink); border: 1.5px solid var(--ink); }
+  .pair { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--ink2); }
+  .pair .m { height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--s1) 12%, transparent); overflow: hidden; }
+  .pair .m i { display: block; height: 100%; min-width: 4px; border-radius: 6px; background: var(--s1); transform-origin: left; animation: grow 1s cubic-bezier(.2, .7, .2, 1) backwards .3s; }
+  .pair .m.soft i { opacity: .45; }
+  .pair b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .size-row p { margin: 8px 0 0; font-size: 13px; color: var(--ink2); }
+
+  /* ---------- charts and tables ---------- */
+  svg.chart { display: block; width: 100%; height: auto; overflow: visible; }
+  svg.chart text { fill: var(--ink2); font-size: 12px; }
+  svg.chart text.over { fill: var(--ink); font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+  details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 9px; }
+  summary { cursor: pointer; color: var(--ink2); font-size: 13px; font-weight: 600; width: max-content; }
+  summary:hover { color: var(--ink); }
+  .scroll { max-height: 260px; overflow: auto; margin-top: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { color: var(--ink2); font-weight: 600; border-bottom: 1px solid var(--line-strong); position: sticky; top: 0; background: var(--card); }
+  .checks td { white-space: normal; text-align: left; padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  .checks tr:first-child td { border-top: 0; }
+  .checks td:first-child { font-weight: 700; width: 30%; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 11px 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .status svg { width: 14px; height: 14px; }
+  .status.s-pass { color: var(--pill-ink); background: var(--pill); }
+  .status.s-note { color: var(--ink); border: 1.5px solid var(--ink); padding-top: 1.5px; padding-bottom: 1.5px; }
+  .status.s-fail { color: #fff; background: #b3261e; }
+
+  #tip { position: fixed; pointer-events: none; z-index: 30; display: none; white-space: nowrap; font-size: 13px; padding: 9px 13px; border-radius: 14px;
+         background: #151513; color: #f6f4ee; border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .55); }
+  #tip .t { color: #b4b1a7; font-size: 12px; margin-bottom: 2px; }
+  #tip .r b { font-size: 15px; margin-right: 6px; }
+  #tip .r span { color: #b4b1a7; }
+  footer { color: var(--ink2); font-size: 13px; padding: 20px 4px 0; }
+  footer a { color: var(--ink); font-weight: 600; text-decoration-color: var(--s1); text-underline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">A/B</span>
+      <span><b>A/B test readout</b><small id="period"></small></span>
+    </div>
+    <button type="button" class="icon-btn" id="theme" aria-label="Switch to dark theme"></button>
+  </div>
+</header>
+
+<main>
+  <div class="bento">
+    <section class="card hero" style="--i:0">
+      <span class="tag">Decision</span>
+      <h1 id="headline"></h1>
+      <p id="lede"></p>
+      <div class="split" id="split"></div>
+      <div class="cap">Share of new players still playing 7 days after installing. Bars start at zero.</div>
+    </section>
+
+    <article class="card kpi k-a t-lime" id="k0" style="--i:1"></article>
+    <article class="card kpi k-a t-lav" id="k1" style="--i:2"></article>
+    <article class="card kpi k-b" id="k2" style="--i:3"></article>
+    <article class="card kpi k-b" id="k3" style="--i:4"></article>
+    <article class="card kpi k-b t-peach" id="k4" style="--i:5"></article>
+    <article class="card kpi k-b" id="k5" style="--i:6"></article>
+
+    <section class="card c7" style="--i:7">
+      <div class="head"><h2>What changed with the gate at level 40</h2><span class="pill">Level 40 minus level 30</span></div>
+      <p class="sub">The dot is the change that was measured. The line is its 95% range: where the true change most likely sits.</p>
+      <div class="forest" id="forest"></div>
+      <p class="note" id="forestNote"></p>
+      <details><summary>Show the numbers</summary><div class="scroll" id="tableForest"></div></details>
+    </section>
+    <section class="card c5" style="--i:8">
+      <div class="head"><h2>Was the test big enough?</h2><span class="pill" id="pillPower"></span></div>
+      <p class="sub">A test can only catch a change above a certain size. Below that, "no clear change" does not mean "no change".</p>
+      <div id="size"></div>
+    </section>
+
+    <section class="card c5" style="--i:9">
+      <div class="head"><h2>Does the method raise false alarms?</h2><span class="pill" id="pillAa"></span></div>
+      <p class="sub" id="aaSub"></p>
+      <div id="chartAa"></div>
+      <details><summary>Show the numbers</summary><div class="scroll" id="tableAa"></div></details>
+    </section>
+    <section class="card c7" style="--i:10">
+      <div class="head"><h2>How sure is the 7-day result?</h2><span class="pill" id="pillBoot"></span></div>
+      <p class="sub" id="bootSub"></p>
+      <div id="chartBoot"></div>
+      <details><summary>Show the numbers</summary><div class="scroll" id="tableBoot"></div></details>
+    </section>
+
+    <section class="card c12" style="--i:11">
+      <div class="head"><h2>Checks on the test itself</h2><span class="pill" id="pillChecks"></span></div>
+      <p class="sub">Done before reading any result. A test that is set up wrongly gives a wrong answer however good the statistics are.</p>
+      <div class="scroll" style="max-height:none" id="checks"></div>
+    </section>
+  </div>
+  <footer id="footer"></footer>
+</main>
+<div id="tip" role="status"></div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("data").textContent);
+  var root = document.documentElement, NS = "http://www.w3.org/2000/svg";
+  var M7 = D.metrics[0], M1 = D.metrics[1], C = D.groups.control, T = D.groups.treatment;
+  var ICON = {   // drawn for this page
+    people: '<circle cx="9" cy="8" r="3.2"/><path d="M2.8 19c.6-3.4 3-5.2 6.2-5.2s5.6 1.8 6.2 5.2"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18.2 14.2c1.7.8 2.7 2.4 3 4.8"/>',
+    week: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    day: '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.2V12l3.2 2"/>',
+    rounds: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.4 3.6v4.6h-4.6"/>',
+    scale: '<path d="M4 19h16M7 19V9M12 19V5M17 19v-7"/>',
+    sure: '<circle cx="12" cy="12" r="8.6"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
+    moon: '<path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/>',
+    pass: '<path d="M5 12.5l4.2 4.2L19 7"/>',
+    note: '<path d="M12 6v8"/><circle cx="12" cy="18" r=".6"/>',
+    fail: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'
+  };
+
+  // ---------- small helpers ----------
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    for (var k in attrs || {}) n.setAttribute(k, attrs[k]);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function svg(tag, attrs) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs || {}) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  function icon(name, width) {
+    var s = svg("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": width || "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+    s.innerHTML = ICON[name];
+    return s;
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function full(n) { return Math.round(n).toLocaleString("en-US"); }
+  function signed(v, digits) { return (v < 0 ? "\u2212" : v > 0 ? "+" : "") + Math.abs(v).toFixed(digits); }   // a real minus sign
+  function pts(x) { return signed(x * 100, 2) + " pts"; }
+  function bare(x) { return Math.abs(x * 100).toFixed(2); }
+  function pct(x, digits) { return (x * 100).toFixed(digits === undefined ? 2 : digits) + "%"; }
+  function pval(p) { return p < 0.001 ? "below 0.001" : p < 0.01 ? p.toFixed(3) : p.toFixed(2); }
+
+  var tip = document.getElementById("tip");
+  function showTip(x, y, title, rows) {
+    clear(tip);
+    tip.appendChild(el("div", { class: "t" }, title));
+    rows.forEach(function (r) {
+      var d = el("div", { class: "r" });
+      d.appendChild(el("b", null, r[0])); d.appendChild(el("span", null, r[1]));
+      tip.appendChild(d);
+    });
+    tip.style.display = "block";
+    var w = tip.offsetWidth, h = tip.offsetHeight, left = x + 16;
+    if (left + w > window.innerWidth - 8) left = x - w - 16;
+    tip.style.left = Math.max(8, left) + "px";
+    tip.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, y - h / 2)) + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+  function hover(node, title, rows) {
+    function on() { var b = node.getBoundingClientRect(); showTip(b.left + b.width / 2, b.top + b.height / 2, title, rows); }
+    node.addEventListener("pointerenter", on); node.addEventListener("focus", on);
+    node.addEventListener("pointerleave", hideTip); node.addEventListener("blur", hideTip);
+  }
+  function table(host, head, body, cls) {
+    clear(host);
+    var t = el("table", cls ? { class: cls } : null);
+    if (head) { var th = el("thead"), tr = el("tr"); head.forEach(function (h) { tr.appendChild(el("th", null, h)); }); th.appendChild(tr); t.appendChild(th); }
+    var tb = el("tbody");
+    body.forEach(function (r) {
+      var row = el("tr");
+      r.forEach(function (c) { if (c instanceof Node) { var td = el("td"); td.appendChild(c); row.appendChild(td); } else row.appendChild(el("td", null, c)); });
+      tb.appendChild(row);
+    });
+    t.appendChild(tb); host.appendChild(t);
+  }
+
+  // ---------- the decision ----------
+  function hero() {
+    var h = document.getElementById("headline"), phrase = { keep_control: "level 30", ship_treatment: "level 40" }[D.decision];
+    if (phrase && D.headline.indexOf(phrase) >= 0) {
+      var at = D.headline.indexOf(phrase);
+      h.appendChild(document.createTextNode(D.headline.slice(0, at)));
+      h.appendChild(el("mark", null, phrase));
+      h.appendChild(document.createTextNode(D.headline.slice(at + phrase.length)));
+    } else h.textContent = D.headline;
+
+    var from = pct(M7.control) + " to " + pct(M7.treatment), per = full(Math.abs(D.per_100k.diff)), lede;
+    if (D.decision === "keep_control") {
+      lede = "Moving the first gate from level 30 to level 40 lowered 7-day retention by " + bare(M7.diff) + " points, from " + from +
+             ". The likely range is a drop of " + bare(M7.hi) + " to " + bare(M7.lo) + " points, so the drop is very unlikely to be chance. " +
+             "That is about " + per + " fewer players still playing after a week for every 100,000 installs.";
+    } else if (D.decision === "ship_treatment") {
+      lede = "Moving the first gate from level 30 to level 40 raised 7-day retention by " + bare(M7.diff) + " points, from " + from +
+             ". The likely range is a rise of " + bare(M7.lo) + " to " + bare(M7.hi) + " points, so the rise is very unlikely to be chance. " +
+             "That is about " + per + " more players still playing after a week for every 100,000 installs.";
+    } else if (D.decision === "no_clear_difference") {
+      lede = "7-day retention moved by " + pts(M7.diff) + ", from " + from + ", but its likely range (" + pts(M7.lo) + " to " + pts(M7.hi) +
+             ") includes zero. The test cannot tell the two gates apart.";
+    } else {
+      lede = "A check on the test itself failed, so the numbers on this page should not be used for a decision.";
+    }
+    document.getElementById("lede").textContent = lede;
+    document.getElementById("period").textContent = "Cookie Cats mobile game, " + full(D.players) + " new players";
+
+    var split = document.getElementById("split"), top = Math.max(M7.control, M7.treatment);
+    [[D.labels.control, C.n, M7.control], [D.labels.treatment, T.n, M7.treatment]].forEach(function (x) {
+      var name = el("div", { class: "name" }); name.appendChild(el("b", null, x[0])); name.appendChild(document.createTextNode(full(x[1]) + " players"));
+      var bar = el("div", { class: "bar1", role: "img", "aria-label": x[0] + ": " + pct(x[2]) + " still playing after 7 days" }), fill = el("i");
+      fill.style.width = (100 * x[2] / top) + "%"; bar.appendChild(fill);
+      var fig = el("div", { class: "fig" }); fig.appendChild(el("b", null, pct(x[2]))); fig.appendChild(document.createTextNode("after 7 days"));
+      split.appendChild(name); split.appendChild(bar); split.appendChild(fig);
+    });
+  }
+
+  // ---------- number tiles ----------
+  function tiles() {
+    var R = D.rounds;
+    function clearWord(m) { return m.clear ? "a clear change" : "not a clear change"; }
+    [
+      { label: "7-day retention", icon: "week", value: signed(M7.diff * 100, 2), unit: "pts", note: pct(M7.control) + " to " + pct(M7.treatment) + ", p = " + pval(M7.p_value) },
+      { label: "Players in the test", icon: "people", value: full(D.players), note: full(C.n) + " at level 30, " + full(T.n) + " at level 40" },
+      { label: "1-day retention", icon: "day", value: signed(M1.diff * 100, 2), unit: "pts", note: clearWord(M1) + ", p = " + pval(M1.p_value) },
+      { label: "Rounds played", icon: "rounds", value: signed(R.diff, 2), note: R.control.toFixed(1) + " and " + R.treatment.toFixed(1) + " per player, " + (R.clear ? "a clear change" : "no change") },
+      { label: "Per 100,000 installs", icon: "scale", value: signed(D.per_100k.diff, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ","), note: "players still playing after a week" },
+      { label: "Level 40 is worse", icon: "sure", value: pct(D.bootstrap.share_worse, 1), note: "of " + full(D.bootstrap.draws) + " resamples of the test" }
+    ].forEach(function (k, i) {
+      var card = document.getElementById("k" + i);
+      var top = el("div", { class: "kpi-top" }), chip = el("span", { class: "chip" });
+      chip.appendChild(icon(k.icon)); top.appendChild(chip); top.appendChild(el("span", { class: "eyebrow" }, k.label));
+      var value = el("div", { class: "kpi-value" }, k.value);
+      if (k.unit) value.appendChild(el("small", null, k.unit));
+      card.appendChild(top); card.appendChild(value); card.appendChild(el("div", { class: "kpi-note" }, k.note));
+    });
+  }
+
+  // ---------- change and its range ----------
+  function forest() {
+    var host = document.getElementById("forest"), step = 0.5;
+    var lo = Math.min.apply(null, D.metrics.map(function (m) { return m.lo * 100; }).concat([0]));
+    var hi = Math.max.apply(null, D.metrics.map(function (m) { return m.hi * 100; }).concat([0]));
+    var d0 = Math.floor(lo / step) * step, d1 = Math.ceil(hi / step) * step;
+    if (d0 === 0) d0 = -step;
+    if (d1 === 0) d1 = step;
+    function X(v) { return 100 * (v - d0) / (d1 - d0); }
+    var ticks = []; for (var v = d0; v <= d1 + 1e-9; v += step) ticks.push(Math.round(v * 10) / 10);
+    D.metrics.forEach(function (m) {
+      var name = el("div", { class: "fname" }); name.appendChild(el("b", null, m.label)); name.appendChild(el("small", null, m.role === "primary" ? "the main measure" : "second measure"));
+      var track = el("div", { class: "ftrack", tabindex: "0", role: "img", "aria-label": m.label + ": change " + pts(m.diff) + ", 95% range " + pts(m.lo) + " to " + pts(m.hi) });
+      ticks.forEach(function (t) { if (t !== 0) { var g = el("i", { class: "tick" }); g.style.left = X(t) + "%"; track.appendChild(g); } });
+      var zero = el("i", { class: "zero" }); zero.style.left = X(0) + "%"; track.appendChild(zero);
+      var ci = el("i", { class: "ci" }); ci.style.left = X(m.lo * 100) + "%"; ci.style.width = (X(m.hi * 100) - X(m.lo * 100)) + "%"; track.appendChild(ci);
+      var pt = el("i", { class: "pt" }); pt.style.left = X(m.diff * 100) + "%"; track.appendChild(pt);
+      hover(track, m.label, [[pts(m.diff), "change"], [pts(m.lo) + " to " + pts(m.hi), "95% range"], [pval(m.p_value), "p-value"]]);
+      var val = el("div", { class: "fval" }); val.appendChild(el("b", null, pts(m.diff))); val.appendChild(el("small", null, signed(m.lo * 100, 2) + " to " + signed(m.hi * 100, 2)));
+      var row = el("div", { class: "frow" }); row.appendChild(name); row.appendChild(track); row.appendChild(val); host.appendChild(row);
+    });
+    var axis = el("div", { class: "faxis", "aria-hidden": "true" });
+    ticks.forEach(function (t) { var s = el("span", t === 0 ? { class: "z" } : null, t === 0 ? "no change" : signed(t, 1)); s.style.left = X(t) + "%"; axis.appendChild(s); });
+    var last = el("div", { class: "frow axis" }); last.appendChild(el("div", { class: "fgap" })); last.appendChild(axis); last.appendChild(el("div", { class: "fgap" })); host.appendChild(last);
+
+    var note = document.getElementById("forestNote"); clear(note);
+    D.metrics.forEach(function (m, i) {
+      var side = m.hi < 0 ? "stays below zero, so the drop is very unlikely to be chance" : m.lo > 0 ? "stays above zero, so the rise is very unlikely to be chance" : "crosses zero, so this change is not proven";
+      note.appendChild(el("b", null, m.label + ": "));
+      note.appendChild(document.createTextNode("the range " + side + "." + (i < D.metrics.length - 1 ? " " : "")));
+    });
+    if (M7.clear_after_correction) note.appendChild(document.createTextNode(" The 7-day result also holds after allowing for the " + D.metrics_tested + " measures tested."));
+    table(document.getElementById("tableForest"), ["Measure", "Level 30", "Level 40", "Change", "95% range", "p-value"],
+      D.metrics.map(function (m) { return [m.label, pct(m.control), pct(m.treatment), pts(m.diff), signed(m.lo * 100, 2) + " to " + signed(m.hi * 100, 2), pval(m.p_value)]; })
+        .concat([["Rounds played per player", D.rounds.control.toFixed(2), D.rounds.treatment.toFixed(2), signed(D.rounds.diff, 2), signed(D.rounds.lo, 2) + " to " + signed(D.rounds.hi, 2), pval(D.rounds.p_value)]]));
+  }
+
+  // ---------- was the test big enough ----------
+  function size() {
+    var host = document.getElementById("size"), P = D.power;
+    var rows = [{ m: M7, can: P.detectable_d7 }, { m: M1, can: P.detectable_d1, need: P.needed_for_d1 }];
+    var top = Math.max.apply(null, rows.map(function (r) { return Math.max(Math.abs(r.m.diff), r.can); }));
+    rows.forEach(function (r) {
+      var seen = Math.abs(r.m.diff), ok = seen >= r.can;
+      var row = el("div", { class: "size-row" }), head = el("div", { class: "size-head" });
+      head.appendChild(el("b", null, r.m.label)); head.appendChild(el("span", { class: "verdict " + (ok ? "yes" : "no") }, ok ? "Big enough" : "Too small"));
+      var pair = el("div", { class: "pair" });
+      [["Change seen", seen, ""], ["Smallest it can catch", r.can, " soft"]].forEach(function (x) {
+        var m = el("div", { class: "m" + x[2], role: "img", "aria-label": x[0] + ": " + bare(x[1]) + " points" }), i = el("i");
+        i.style.width = (100 * x[1] / top) + "%"; m.appendChild(i);
+        pair.appendChild(el("span", null, x[0])); pair.appendChild(m); pair.appendChild(el("b", null, bare(x[1]) + " pts"));
+      });
+      row.appendChild(head); row.appendChild(pair);
+      if (!ok && r.need) {
+        var times = r.need / ((C.n + T.n) / 2);
+        row.appendChild(el("p", null, "Proving a change this small needs about " + full(Math.round(r.need / 1000) * 1000) + " players per group, " + times.toFixed(1) + " times this test."));
+      }
+      host.appendChild(row);
+    });
+    var seen7 = Math.abs(M7.diff) >= P.detectable_d7, seen1 = Math.abs(M1.diff) >= P.detectable_d1, close = el("p", { class: "note" });
+    close.appendChild(el("b", null, "In short: "));
+    close.appendChild(document.createTextNode(
+      (seen7 ? "the 7-day change is larger than the smallest change this test can catch, so the test was big enough to judge it. " : "the test was too small to judge the 7-day change. ") +
+      (seen1 ? "The same holds for the 1-day change." : "The 1-day change is smaller than that, so the test can neither confirm it nor rule it out.")));
+    host.appendChild(close);
+    document.getElementById("pillPower").textContent = Math.round(P.power * 100) + "% chance to catch it";
+  }
+
+  // ---------- bar charts of counts: one measure, one axis from zero ----------
+  function niceMax(v) {
+    var p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+    var step = m <= 1 ? 0.25 : m <= 2 ? 0.5 : m <= 4 ? 1 : m <= 8 ? 2 : 2.5;
+    return Math.ceil(m / step) * step * p;
+  }
+  function bars(host, bins, o) {
+    clear(host);
+    var W = o.width, H = 300, L = 44, R = 14, T = 26, B = 46, pw = W - L - R, ph = H - T - B;
+    var x0 = bins[0].x0, x1 = bins[bins.length - 1].x1;
+    var max = niceMax(Math.max.apply(null, bins.map(function (b) { return b.n; }).concat([o.ref ? o.ref.y : 0])));
+    function X(v) { return L + pw * (v - x0) / (x1 - x0); }
+    function Y(v) { return T + ph * (1 - v / max); }
+    var s = svg("svg", { class: "chart", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": o.label });
+    for (var g = 0; g <= 4; g++) {
+      var v = max * g / 4, y = Y(v);
+      s.appendChild(svg("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: g === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+      var t = svg("text", { x: L - 8, y: y + 4, "text-anchor": "end" }); t.textContent = full(v); s.appendChild(t);
+    }
+    o.ticks.forEach(function (k) {
+      var tx = svg("text", { x: X(k.v), y: T + ph + 18, "text-anchor": "middle" }); tx.textContent = k.text; s.appendChild(tx);
+      s.appendChild(svg("line", { x1: X(k.v), x2: X(k.v), y1: T + ph, y2: T + ph + 4, stroke: "var(--axis)", "stroke-width": 1 }));
+    });
+    var title = svg("text", { x: L + pw / 2, y: H - 6, "text-anchor": "middle" }); title.textContent = o.xTitle; s.appendChild(title);
+    bins.forEach(function (b) {
+      var x = X(b.x0) + 1, w = Math.max(1, X(b.x1) - X(b.x0) - 2), y = Y(b.n), h = T + ph - y, r = Math.min(3, w / 2, h);
+      if (b.n > 0) {
+        var bar = svg("path", { d: "M" + x + " " + (y + h) + " V" + (y + r) + " Q" + x + " " + y + " " + (x + r) + " " + y + " H" + (x + w - r) + " Q" + (x + w) + " " + y + " " + (x + w) + " " + (y + r) + " V" + (y + h) + " Z",
+                                fill: "var(--s1)", "fill-opacity": b.soft ? 0.45 : 1 });
+        s.appendChild(bar);
+      }
+      var hit = svg("rect", { x: X(b.x0), y: T, width: X(b.x1) - X(b.x0), height: ph, fill: "transparent", tabindex: "0" });
+      hover(hit, o.tipTitle(b), [[full(b.n), o.unit]]);
+      s.appendChild(hit);
+    });
+    if (o.ref) {
+      s.appendChild(svg("line", { x1: L, x2: W - R, y1: Y(o.ref.y), y2: Y(o.ref.y), stroke: "var(--ink)", "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
+      var rt = svg("text", { x: W - R, y: Y(o.ref.y) - 7, "text-anchor": "end" }); rt.textContent = o.ref.text; rt.setAttribute("class", "over"); s.appendChild(rt);
+    }
+    if (o.zero) {
+      s.appendChild(svg("line", { x1: X(0), x2: X(0), y1: T - 8, y2: T + ph, stroke: "var(--ink)", "stroke-width": 2 }));
+      var zt = svg("text", { x: X(0), y: T - 13, "text-anchor": "middle" }); zt.textContent = "no change"; zt.setAttribute("class", "over"); s.appendChild(zt);
+    }
+    if (o.callout) {
+      var ct = svg("text", { x: X(o.callout.x), y: Y(o.callout.y) - 8, "text-anchor": o.callout.anchor || "start" }); ct.textContent = o.callout.text;
+      ct.setAttribute("class", "over"); s.appendChild(ct);
+    }
+    host.appendChild(s);
+  }
+
+  function charts() {
+    var B = D.bootstrap, A = D.aa;
+    var bins = B.bins.map(function (b) { return { x0: b[0] * 100, x1: b[1] * 100, n: b[2] }; });
+    var from = bins[0].x0, to = bins[bins.length - 1].x1, step = to - from > 4 ? 1 : to - from > 1.6 ? 0.5 : 0.25, ticks = [];
+    for (var v = Math.ceil(from / step - 1e-9) * step; v <= to + 1e-9; v += step) ticks.push({ v: v, text: Math.abs(v) < 1e-9 ? "0" : signed(v, step < 0.5 ? 2 : 1) });
+    bars(document.getElementById("chartBoot"), bins, {
+      width: 640, label: "Spread of the 7-day retention change over " + full(B.draws) + " resamples", ticks: ticks, zero: true,
+      xTitle: "change in 7-day retention, percentage points", unit: "resamples",
+      tipTitle: function (b) { return signed(b.x0, 2) + " to " + signed(b.x1, 2) + " pts"; }
+    });
+    document.getElementById("bootSub").textContent = "The test was replayed " + full(B.draws) + " times by resampling its players. Each bar counts the replays that gave that change. " +
+      pct(B.share_worse, 1) + " of them sit left of zero.";
+    document.getElementById("pillBoot").textContent = "95% range " + signed(B.lo * 100, 2) + " to " + signed(B.hi * 100, 2);
+    table(document.getElementById("tableBoot"), ["Change, pts", "Resamples"], bins.filter(function (b) { return b.n > 0; }).map(function (b) { return [signed(b.x0, 2) + " to " + signed(b.x1, 2), full(b.n)]; }));
+
+    var even = A.runs / A.bins.length, alarms = Math.round(A.false_alarm_rate * A.runs);
+    var abins = A.bins.map(function (n, i) { return { x0: i / A.bins.length, x1: (i + 1) / A.bins.length, n: n, soft: i > 0 }; });
+    bars(document.getElementById("chartAa"), abins, {
+      width: 440, label: "p-values from " + full(A.runs) + " tests with nothing to find", unit: "tests",
+      ticks: [0, 0.25, 0.5, 0.75, 1].map(function (v) { return { v: v, text: String(v) }; }), xTitle: "p-value",
+      ref: { y: even, text: "even spread" },
+      callout: { x: 0, y: Math.max(abins[0].n, even), text: alarms + " false alarms" },
+      tipTitle: function (b) { return "p-value " + b.x0.toFixed(2) + " to " + b.x1.toFixed(2); }
+    });
+    document.getElementById("aaSub").textContent = "The level-30 group alone was split in two at random " + full(A.runs) + " times and tested each time. Nothing differs between the halves, " +
+      "so a sound method should flag about " + Math.round(A.alpha * 100) + " in 100. It flagged " + pct(A.false_alarm_rate, 1) + ".";
+    document.getElementById("pillAa").textContent = pct(A.false_alarm_rate, 1) + " false alarms";
+    table(document.getElementById("tableAa"), ["p-value", "Tests"], abins.map(function (b) { return [b.x0.toFixed(2) + " to " + b.x1.toFixed(2), full(b.n)]; }));
+  }
+
+  // ---------- checks ----------
+  function checks() {
+    var word = { pass: "Pass", note: "Note", fail: "Fail" };
+    table(document.getElementById("checks"), null, D.checks.map(function (c) {
+      var s = el("span", { class: "status s-" + c.status }); s.appendChild(icon(c.status, "2.6")); s.appendChild(document.createTextNode(word[c.status]));
+      return [c.name, s, c.detail];
+    }), "checks");
+    var passed = D.checks.filter(function (c) { return c.status === "pass"; }).length, failed = D.checks.filter(function (c) { return c.status === "fail"; }).length;
+    document.getElementById("pillChecks").textContent = failed ? failed + " failed" : passed + " passed, " + (D.checks.length - passed) + " to note";
+  }
+
+  function footer() {
+    var foot = document.getElementById("footer");
+    foot.appendChild(document.createTextNode(
+      "Data: the public Cookie Cats A/B test (\"Mobile Games: A/B Testing\" on Kaggle). The raw file is not stored with the code; this page holds summary numbers only. " +
+      "Built with plain Python: a two-sided test of two shares at the 5% level, a 95% range, " + full(D.bootstrap.draws) + " resamples and " + full(D.aa.runs) + " splits of one group, all with a fixed seed so the page can be rebuilt exactly. "));
+    if (/^https:\/\/github\.com\//.test(D.repo || "")) foot.appendChild(el("a", { href: D.repo }, "See the code"));
+  }
+
+  // ---------- theme ----------
+  var themeBtn = document.getElementById("theme");
+  function setTheme(name, save) {
+    root.setAttribute("data-theme", name);
+    clear(themeBtn); themeBtn.appendChild(icon(name === "dark" ? "sun" : "moon"));
+    themeBtn.setAttribute("aria-label", "Switch to " + (name === "dark" ? "light" : "dark") + " theme");
+    if (save) { try { localStorage.setItem("ab-look", name); } catch (e) { /* private mode: the choice just is not kept */ } }
+  }
+  themeBtn.addEventListener("click", function () { setTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark", true); });
+
+  var saved = null;
+  try { saved = localStorage.getItem("ab-look"); } catch (e) { saved = null; }
+  hero(); tiles(); forest(); size(); charts(); checks(); footer();
+  setTheme(saved === "dark" ? "dark" : "light", false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# raw data is downloaded, not stored here (see README)
+data/raw/*
+!data/raw/.gitkeep
+__pycache__/
+.pytest_cache/
